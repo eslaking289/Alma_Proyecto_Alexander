@@ -1,0 +1,6 @@
+{
+  "name": "Biorreactor con serpentín helicoidal · REDS (Python)",
+  "description": "Versión en Python de la herramienta de diseño térmico e hidráulico de un biorreactor con serpentín helicoidal para fermentación aeróbica.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
