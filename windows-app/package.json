@@ -1,0 +1,35 @@
+{
+  "name": "biorreactor-reds-windows",
+  "version": "6.1.0",
+  "description": "Biorreactor con serpentín helicoidal · REDS para escritorio Windows",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.reds.biorreactor",
+    "productName": "Biorreactor REDS",
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../public/assets/aistudio/Biorreactor_v6_1_REDS_copy_90d95ffd.html",
+        "to": "Biorreactor_REDS.html"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "Biorreactor_REDS_Setup_${version}.${ext}"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#141414"/>
+  <rect x="28" y="28" width="456" height="456" fill="#1a1a1a" stroke="#f2efe8" stroke-width="10"/>
+  <!-- Accent top stripe -->
+  <rect x="48" y="48" width="416" height="16" fill="#ee7d6f"/>
+  <!-- Motor -->
+  <rect x="224" y="88" width="64" height="32" rx="4" fill="none" stroke="#f2efe8" stroke-width="10"/>
+  <!-- Lid -->
+  <rect x="140" y="136" width="232" height="14" rx="3" fill="none" stroke="#f2efe8" stroke-width="10"/>
+  <!-- Tank shell -->
+  <rect x="150" y="150" width="212" height="270" rx="6" fill="none" stroke="#f2efe8" stroke-width="12"/>
+  <!-- Liquid medium -->
+  <rect x="156" y="220" width="200" height="194" fill="#f5a524" fill-opacity="0.24"/>
+  <!-- Shaft -->
+  <line x1="256" y1="120" x2="256" y2="392" stroke="#f2efe8" stroke-width="10" stroke-linecap="round"/>
+  <!-- Impellers -->
+  <line x1="210" y1="296" x2="302" y2="296" stroke="#f2efe8" stroke-width="10" stroke-linecap="round"/>
+  <line x1="210" y1="364" x2="302" y2="364" stroke="#f2efe8" stroke-width="10" stroke-linecap="round"/>
+  <!-- Helical cooling coil -->
+  <path d="M312 396 L200 378 L312 360 L200 342 L312 324 L200 306 L312 288 L200 270 L312 252 L200 234 L312 216" fill="none" stroke="#ee7d6f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Drain -->
+  <line x1="220" y1="420" x2="220" y2="452" stroke="#f2efe8" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="220" cy="460" r="10" fill="#ee7d6f" stroke="#f2efe8" stroke-width="6"/>
+</svg>

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalcPanel } from './components/CalcPanel';
 import { DespejePanel } from './components/DespejePanel';
 import { FlatSchematic } from './components/FlatSchematic';
+import { OfflineIndicator, PWAInstallButton, WindowsAppModal } from './components/WindowsAppModal';
+import { computeAppState, getAppMeta } from './engine/render';
 import { fmtInputVal, parseDecimalInput } from './helpers';
 import type {
   AppMeta,
   CalcData,
   CalcularResponse,
-  EstadoResponse,
   FlatScene,
   KpiItem,
   ValidationItem,
@@ -20,25 +21,37 @@ interface ToastItem {
 }
 
 export default function App() {
-  const [meta, setMeta] = useState<AppMeta | null>(null);
-  const [inputs, setInputs] = useState<Record<string, string>>({});
-  const [par, setPar] = useState<Record<string, number | string | null>>({});
+  const [meta] = useState<AppMeta>(() => getAppMeta());
+  const [inputs, setInputs] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    Object.keys(meta.CAMPOS).forEach((k) => {
+      init[k] = fmtInputVal(meta.VALORES_ILUSTRATIVOS[k], k);
+    });
+    return init;
+  });
+  const [par, setPar] = useState<Record<string, number | string | null>>(() => ({ ...meta.VALORES_ILUSTRATIVOS }));
   const [view, setView] = useState<'cut' | 'glass' | 'closed'>('cut');
   const [labels, setLabels] = useState(true);
   const [paused, setPaused] = useState(false);
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
   const [openDespeje, setOpenDespeje] = useState<Record<string, boolean>>({});
-  const [flatScene, setFlatScene] = useState<FlatScene | null>(null);
-  const [kpis, setKpis] = useState<KpiItem[]>([]);
-  const [sysLines, setSysLines] = useState<string[]>([]);
-  const [readout, setReadout] = useState('');
-  const [calcData, setCalcData] = useState<CalcData | null>(null);
-  const [errores, setErrores] = useState<ValidationItem[]>([]);
-  const [avisos, setAvisos] = useState<ValidationItem[]>([]);
+  const [winModalOpen, setWinModalOpen] = useState(false);
+
+  const initialCalc = useRef<CalcularResponse | null>(null);
+  if (initialCalc.current === null) {
+    initialCalc.current = computeAppState(meta.VALORES_ILUSTRATIVOS, 'N');
+  }
+
+  const [flatScene, setFlatScene] = useState<FlatScene | null>(() => initialCalc.current?.flatScene ?? null);
+  const [kpis, setKpis] = useState<KpiItem[]>(() => initialCalc.current?.kpis ?? []);
+  const [sysLines, setSysLines] = useState<string[]>(() => initialCalc.current?.sysLines ?? []);
+  const [readout, setReadout] = useState(() => initialCalc.current?.readout ?? '');
+  const [calcData, setCalcData] = useState<CalcData | null>(() => initialCalc.current?.calcData ?? null);
+  const [errores, setErrores] = useState<ValidationItem[]>(() => initialCalc.current?.errores ?? []);
+  const [avisos, setAvisos] = useState<ValidationItem[]>(() => initialCalc.current?.avisos ?? []);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const anchorRef = useRef<'N' | 'L'>('N');
-  const timerRef = useRef<number | null>(null);
   const shownRef = useRef<{ bad: Set<string>; warn: Set<string> }>({ bad: new Set(), warn: new Set() });
   const toastIdRef = useRef(1);
   const calcContainerRef = useRef<HTMLDivElement | null>(null);
@@ -73,7 +86,7 @@ export default function App() {
     }, 9000);
   }, []);
 
-  const applyServerResult = useCallback(
+  const applyComputeResult = useCallback(
     (data: CalcularResponse, editedKey?: string) => {
       setErrores(data.errores || []);
       setAvisos(data.avisos || []);
@@ -119,44 +132,21 @@ export default function App() {
   );
 
   const runCompute = useCallback(
-    async (nextPar: Record<string, number | string | null>, edited: string) => {
-      const resp = await fetch('/api/calcular', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ par: nextPar, edited, sel: selectedPart }),
-      });
-      const data: CalcularResponse = await resp.json();
-      applyServerResult(data, edited);
+    (nextPar: Record<string, number | string | null>, edited: string) => {
+      const data = computeAppState(nextPar, edited);
+      applyComputeResult(data, edited);
     },
-    [applyServerResult, selectedPart],
+    [applyComputeResult],
   );
 
   useEffect(() => {
     const isLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+    const theme = isLight ? 'light' : 'dark';
     document.body.className = 'iso';
-    document.body.dataset.theme = isLight ? 'light' : 'dark';
-
-    fetch('/api/estado')
-      .then((r) => r.json())
-      .then((data: EstadoResponse) => {
-        setMeta(data.meta);
-        const initPar = { ...data.inicial.par };
-        setPar(initPar);
-        const initInputs: Record<string, string> = {};
-        Object.keys(data.meta.CAMPOS).forEach((k) => {
-          initInputs[k] = fmtInputVal(initPar[k], k);
-        });
-        setInputs(initInputs);
-        applyServerResult(data.inicial);
-      });
-  }, [applyServerResult]);
-
-  const scheduleCompute = (nextPar: Record<string, number | string | null>, edited: string) => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      void runCompute(nextPar, edited);
-    }, 50);
-  };
+    document.body.dataset.theme = theme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ebe7de' : '#141414');
+  }, []);
 
   const handleFieldInput = (k: string, raw: string) => {
     setInputs((prev) => ({ ...prev, [k]: raw }));
@@ -166,13 +156,13 @@ export default function App() {
     const edited = k === 'L' || k === 'N' ? k : anchorRef.current;
     const nextPar = { ...par, [k]: parsed };
     setPar(nextPar);
-    scheduleCompute(nextPar, edited);
+    runCompute(nextPar, edited);
   };
 
   const handleSelectChange = (k: string, value: string) => {
     const nextPar = { ...par, [k]: value };
     setPar(nextPar);
-    void runCompute(nextPar, anchorRef.current);
+    runCompute(nextPar, anchorRef.current);
   };
 
   const handleSetParametros = (patch: Record<string, number | string>) => {
@@ -187,11 +177,10 @@ export default function App() {
       });
       return next;
     });
-    void runCompute(nextPar, edited);
+    runCompute(nextPar, edited);
   };
 
   const handleReset = () => {
-    if (!meta) return;
     anchorRef.current = 'N';
     const initPar = { ...meta.VALORES_ILUSTRATIVOS };
     setPar(initPar);
@@ -200,11 +189,14 @@ export default function App() {
       nextInputs[k] = fmtInputVal(initPar[k], k);
     });
     setInputs(nextInputs);
-    void runCompute(initPar, 'N');
+    runCompute(initPar, 'N');
   };
 
   const toggleTheme = () => {
-    document.body.dataset.theme = document.body.dataset.theme === 'light' ? 'dark' : 'light';
+    const next = document.body.dataset.theme === 'light' ? 'dark' : 'light';
+    document.body.dataset.theme = next;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', next === 'light' ? '#ebe7de' : '#141414');
   };
 
   const errMap: Record<string, { kind: 'bad' | 'warn'; msg: string }> = {};
@@ -216,7 +208,7 @@ export default function App() {
   });
 
   const activeReadout =
-    selectedPart && meta?.COMPONENTES[selectedPart] ? meta.COMPONENTES[selectedPart].nombre : readout;
+    selectedPart && meta.COMPONENTES[selectedPart] ? meta.COMPONENTES[selectedPart].nombre : readout;
 
   return (
     <>
@@ -232,15 +224,24 @@ export default function App() {
           </div>
         ))}
       </div>
+      <OfflineIndicator />
+      <WindowsAppModal
+        open={winModalOpen}
+        onClose={() => setWinModalOpen(false)}
+        onErrorToast={(msg) => flashToast('bad', msg)}
+      />
       <div className="app">
         <header className="top">
-          <div>
+          <div className="top-title">
             <h1>Biorreactor con serpentín helicoidal</h1>
             <p>Diseño de serpentín para fermentación aeróbica</p>
           </div>
-          <button className="btn" id="btnTheme" type="button" onClick={toggleTheme}>
-            Claro / oscuro
-          </button>
+          <div className="top-actions">
+            <PWAInstallButton onOpenWindowsGuide={() => setWinModalOpen(true)} />
+            <button className="btn" id="btnTheme" type="button" onClick={toggleTheme}>
+              Claro / oscuro
+            </button>
+          </div>
         </header>
 
         <div id="kpis">
@@ -382,126 +383,122 @@ export default function App() {
                   `Hay ${errores.length} ${errores.length === 1 ? 'valor' : 'valores'} por corregir. La ilustración conserva la última configuración válida y los cálculos esperan.`}
               </div>
               <div id="form">
-                {meta && (
-                  <>
-                    {meta.GRUPOS.map((g) => (
-                      <fieldset key={g.id}>
-                        <legend>{g.titulo}</legend>
-                        {g.claves.map((k) => {
-                          const c = meta.CAMPOS[k];
-                          const err = errMap[k];
-                          const isExpanded = !!openDespeje[k];
-                          return (
-                            <div
-                              key={k}
-                              className={`field${err ? ` ${err.kind}` : ''}`}
-                              data-k={k}
-                            >
-                              <label htmlFor={`n-${k}`}>{c.etiqueta}</label>
-                              {meta.FORM[k] && <code className="pf">{meta.FORM[k]}</code>}
-                              <div className="inp">
-                                <input
-                                  id={`n-${k}`}
-                                  type="text"
-                                  inputMode="decimal"
-                                  autoComplete="off"
-                                  data-k={k}
-                                  value={inputs[k] ?? ''}
-                                  onChange={(e) => handleFieldInput(k, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      calcContainerRef.current?.scrollIntoView({ behavior: 'smooth' });
-                                    }
-                                  }}
-                                />
-                                <span className="u">{c.unidad}</span>
-                                {!meta.NO_DESPEJABLES.includes(k) && (
-                                  <button
-                                    className="dsp"
-                                    type="button"
-                                    data-d={k}
-                                    aria-expanded={isExpanded ? 'true' : 'false'}
-                                    title="Despejar este dato a partir de un resultado conocido"
-                                    onClick={() =>
-                                      setOpenDespeje((prev) => ({ ...prev, [k]: !prev[k] }))
-                                    }
-                                  >
-                                    ⇄ despejar
-                                  </button>
-                                )}
-                              </div>
-                              {k === 'L' && (
-                                <span className="note">
-                                  Se calcula con L = N·√[(π·Dc)² + p²]. También puedes escribirla y se ajustan las vueltas.
-                                </span>
-                              )}
-                              {k === 'Vw' && (
-                                <span className="note">
-                                  Volumen de trabajo; el nivel de líquido sale de Vw y Di.
-                                </span>
-                              )}
-                              <div className="err" id={`e-${k}`} role="alert" data-kind={err?.kind}>
-                                {err?.msg || ''}
-                              </div>
-                              {isExpanded && (
-                                <DespejePanel
-                                  fieldKey={k}
-                                  fieldMeta={c}
-                                  metas={meta.METAS}
-                                  defaultMetaId={meta.META_POR_DEFECTO[k] || 'Q'}
-                                  par={par}
-                                  onUseValue={(fk, val) => handleSetParametros({ [fk]: val })}
-                                  onErrorToast={(msg) => flashToast('bad', msg)}
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </fieldset>
-                    ))}
-                    <fieldset>
-                      <legend>Materiales y método</legend>
-                      {(
-                        [
-                          ['sustrato', 'Sustrato', meta.BD.sustratos],
-                          ['impulsor', 'Tipo de impulsor', meta.BD.impulsores],
-                          ['material', 'Material de la pared', meta.BD.materiales],
-                          ['metodo', 'Método de calor metabólico', meta.BD.metodos],
-                        ] as const
-                      ).map(([k, label, obj]) => (
-                        <div className="field" key={k}>
-                          <label htmlFor={`s-${k}`}>{label}</label>
-                          {meta.FSEL[k] && <code className="pf">{meta.FSEL[k]}</code>}
+                {meta.GRUPOS.map((g) => (
+                  <fieldset key={g.id}>
+                    <legend>{g.titulo}</legend>
+                    {g.claves.map((k) => {
+                      const c = meta.CAMPOS[k];
+                      const err = errMap[k];
+                      const isExpanded = !!openDespeje[k];
+                      return (
+                        <div
+                          key={k}
+                          className={`field${err ? ` ${err.kind}` : ''}`}
+                          data-k={k}
+                        >
+                          <label htmlFor={`n-${k}`}>{c.etiqueta}</label>
+                          {meta.FORM[k] && <code className="pf">{meta.FORM[k]}</code>}
                           <div className="inp">
-                            <select
-                              id={`s-${k}`}
-                              data-s={k}
-                              value={String(par[k] ?? '')}
-                              onChange={(e) => handleSelectChange(k, e.target.value)}
-                            >
-                              {Object.entries(obj)
-                                .filter(([id]) => id !== 'fuente' && id !== 'estado')
-                                .map(([id, item]) => (
-                                  <option key={id} value={id}>
-                                    {(item as { nombre: string }).nombre}
-                                  </option>
-                                ))}
-                            </select>
+                            <input
+                              id={`n-${k}`}
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              data-k={k}
+                              value={inputs[k] ?? ''}
+                              onChange={(e) => handleFieldInput(k, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  calcContainerRef.current?.scrollIntoView({ behavior: 'smooth' });
+                                }
+                              }}
+                            />
+                            <span className="u">{c.unidad}</span>
+                            {!meta.NO_DESPEJABLES.includes(k) && (
+                              <button
+                                className="dsp"
+                                type="button"
+                                data-d={k}
+                                aria-expanded={isExpanded ? 'true' : 'false'}
+                                title="Despejar este dato a partir de un resultado conocido"
+                                onClick={() =>
+                                  setOpenDespeje((prev) => ({ ...prev, [k]: !prev[k] }))
+                                }
+                              >
+                                ⇄ despejar
+                              </button>
+                            )}
                           </div>
+                          {k === 'L' && (
+                            <span className="note">
+                              Se calcula con L = N·√[(π·Dc)² + p²]. También puedes escribirla y se ajustan las vueltas.
+                            </span>
+                          )}
+                          {k === 'Vw' && (
+                            <span className="note">
+                              Volumen de trabajo; el nivel de líquido sale de Vw y Di.
+                            </span>
+                          )}
+                          <div className="err" id={`e-${k}`} role="alert" data-kind={err?.kind}>
+                            {err?.msg || ''}
+                          </div>
+                          {isExpanded && (
+                            <DespejePanel
+                              fieldKey={k}
+                              fieldMeta={c}
+                              metas={meta.METAS}
+                              defaultMetaId={meta.META_POR_DEFECTO[k] || 'Q'}
+                              par={par}
+                              onUseValue={(fk, val) => handleSetParametros({ [fk]: val })}
+                              onErrorToast={(msg) => flashToast('bad', msg)}
+                            />
+                          )}
                         </div>
-                      ))}
-                    </fieldset>
-                    <button
-                      className="btn"
-                      id="btnCalc"
-                      type="button"
-                      onClick={() => calcContainerRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                    >
-                      Calcular
-                    </button>
-                  </>
-                )}
+                      );
+                    })}
+                  </fieldset>
+                ))}
+                <fieldset>
+                  <legend>Materiales y método</legend>
+                  {(
+                    [
+                      ['sustrato', 'Sustrato', meta.BD.sustratos],
+                      ['impulsor', 'Tipo de impulsor', meta.BD.impulsores],
+                      ['material', 'Material de la pared', meta.BD.materiales],
+                      ['metodo', 'Método de calor metabólico', meta.BD.metodos],
+                    ] as const
+                  ).map(([k, label, obj]) => (
+                    <div className="field" key={k}>
+                      <label htmlFor={`s-${k}`}>{label}</label>
+                      {meta.FSEL[k] && <code className="pf">{meta.FSEL[k]}</code>}
+                      <div className="inp">
+                        <select
+                          id={`s-${k}`}
+                          data-s={k}
+                          value={String(par[k] ?? '')}
+                          onChange={(e) => handleSelectChange(k, e.target.value)}
+                        >
+                          {Object.entries(obj)
+                            .filter(([id]) => id !== 'fuente' && id !== 'estado')
+                            .map(([id, item]) => (
+                              <option key={id} value={id}>
+                                {(item as { nombre: string }).nombre}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+                  ))}
+                </fieldset>
+                <button
+                  className="btn"
+                  id="btnCalc"
+                  type="button"
+                  onClick={() => calcContainerRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                >
+                  Calcular
+                </button>
               </div>
               <button className="btn" id="btnReset" type="button" onClick={handleReset}>
                 Restablecer valores ilustrativos

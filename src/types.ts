@@ -27,7 +27,7 @@ export interface AppMeta {
     agitacion: { fuente: string; [key: string]: unknown };
     metodos: Record<string, { nombre: string }>;
   };
-  VALORES_ILUSTRATIVOS: Record<string, number | string>;
+  VALORES_ILUSTRATIVOS: Record<string, number | string | null>;
   CAMPOS: Record<string, FieldMeta>;
   GRUPOS: GroupMeta[];
   FORM: Record<string, string>;

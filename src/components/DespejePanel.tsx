@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { resolverDespeje } from '../engine/calculos';
 import { fmtSolverVal, parseDecimalInput } from '../helpers';
 import type { DespejarResponse, FieldMeta, MetaOption } from '../types';
 
@@ -26,32 +27,21 @@ export function DespejePanel({
   const [loRaw, setLoRaw] = useState('');
   const [hiRaw, setHiRaw] = useState('');
   const [result, setResult] = useState<DespejarResponse | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const selectedMeta = metas.find((m) => m.id === metaId) || metas[0];
 
-  const runSolver = async () => {
-    setBusy(true);
-    try {
-      const resp = await fetch('/api/despejar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          par,
-          k: fieldKey,
-          metaId,
-          target: parseDecimalInput(targetRaw),
-          lo: parseDecimalInput(loRaw),
-          hi: parseDecimalInput(hiRaw),
-        }),
-      });
-      const data: DespejarResponse = await resp.json();
-      setResult(data);
-      if (!data.ok && data.msg) {
-        onErrorToast(data.msg);
-      }
-    } finally {
-      setBusy(false);
+  const runSolver = () => {
+    const data = resolverDespeje(
+      par,
+      fieldKey,
+      metaId,
+      parseDecimalInput(targetRaw),
+      parseDecimalInput(loRaw),
+      parseDecimalInput(hiRaw),
+    );
+    setResult(data);
+    if (!data.ok && data.msg) {
+      onErrorToast(data.msg);
     }
   };
 
@@ -103,7 +93,7 @@ export function DespejePanel({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                void runSolver();
+                runSolver();
               }
             }}
           />
@@ -118,13 +108,13 @@ export function DespejePanel({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                void runSolver();
+                runSolver();
               }
             }}
           />
         </div>
       </details>
-      <button className="btn dgo" type="button" disabled={busy} onClick={() => void runSolver()}>
+      <button className="btn dgo" type="button" onClick={runSolver}>
         Despejar
       </button>
       <div className="dout" role="status">
