@@ -14,20 +14,33 @@ export function OfflineIndicator() {
   );
 }
 
+const EXE_PATH = '/Biorreactor_REDS.exe';
+const EXE_FILENAME = 'Biorreactor_REDS.exe';
+
 export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: () => void }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   if (isInstalled) {
     return (
-      <button
-        className="btn"
-        type="button"
-        onClick={onOpenWindowsGuide}
-        title="Descargar ejecutable .exe nativo o paquete portátil para Windows"
-      >
-        App .EXE
-      </button>
+      <>
+        <a
+          className="btn btn-acc"
+          href={EXE_PATH}
+          download={EXE_FILENAME}
+          title="Descarga directa del ejecutable nativo Biorreactor_REDS.exe para Windows 64 bits"
+        >
+          Descargar .EXE
+        </a>
+        <button
+          className="btn"
+          type="button"
+          onClick={onOpenWindowsGuide}
+          title="Ver enlace directo y opciones de descarga para Windows"
+        >
+          Opciones Windows
+        </button>
+      </>
     );
   }
 
@@ -42,13 +55,21 @@ export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: (
         >
           Instalar app
         </button>
+        <a
+          className="btn"
+          href={EXE_PATH}
+          download={EXE_FILENAME}
+          title="Descarga directa del ejecutable nativo Biorreactor_REDS.exe para Windows 64 bits"
+        >
+          Descargar .EXE
+        </a>
         <button
           className="btn"
           type="button"
           onClick={onOpenWindowsGuide}
-          title="Descargar ejecutable .exe nativo para Windows"
+          title="Ver enlace directo, ZIP portátil o HTML único"
         >
-          App .EXE
+          Opciones
         </button>
       </>
     );
@@ -82,14 +103,24 @@ export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: (
   }
 
   return (
-    <button
-      className="btn btn-acc"
-      type="button"
-      onClick={onOpenWindowsGuide}
-      title="Descargar ejecutable .exe nativo para Windows o instalar la app"
-    >
-      App .EXE Windows
-    </button>
+    <>
+      <a
+        className="btn btn-acc"
+        href={EXE_PATH}
+        download={EXE_FILENAME}
+        title="Descarga directa del ejecutable nativo Biorreactor_REDS.exe para Windows 64 bits"
+      >
+        Descargar .EXE
+      </a>
+      <button
+        className="btn"
+        type="button"
+        onClick={onOpenWindowsGuide}
+        title="Ver enlace directo, paquete .zip portátil o HTML único"
+      >
+        Opciones Windows
+      </button>
+    </>
   );
 }
 
@@ -101,14 +132,18 @@ interface WindowsAppModalProps {
 
 export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModalProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
-  const [downloadingExe, setDownloadingExe] = useState(false);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [downloadingHtml, setDownloadingHtml] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [doneMsg, setDoneMsg] = useState('');
+
+  const directExeUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}${EXE_PATH}` : EXE_PATH;
 
   useEffect(() => {
     if (!open) {
       setDoneMsg('');
+      setCopiedLink(false);
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -120,28 +155,14 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
 
   if (!open) return null;
 
-  const handleExeDownload = async () => {
-    setDownloadingExe(true);
-    setDoneMsg('');
+  const handleCopyDirectUrl = async () => {
     try {
-      const resp = await fetch('/Biorreactor_REDS.exe');
-      if (!resp.ok) throw new Error('No se pudo descargar el ejecutable nativo.');
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'Biorreactor_REDS.exe';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setDoneMsg(
-        'Descargado Biorreactor_REDS.exe (Windows 64 bits). Haz doble clic para abrir la app en su ventana nativa sin conexión a internet.',
-      );
-    } catch (err) {
-      onErrorToast(err instanceof Error ? err.message : 'No se pudo descargar el ejecutable .exe.');
-    } finally {
-      setDownloadingExe(false);
+      await navigator.clipboard.writeText(directExeUrl);
+      setCopiedLink(true);
+      setDoneMsg('Enlace directo copiado al portapapeles.');
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      onErrorToast('No se pudo copiar automáticamente. Puedes hacer clic derecho en el enlace directo.');
     }
   };
 
@@ -211,15 +232,30 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
             <p className="hint">
               Archivo único <code>Biorreactor_REDS.exe</code> (~391 KB) para Windows 10/11 (x64). Lleva todo el HTML incrustado y abre su propia ventana nativa con WebView2 sin instalar nada ni depender de internet.
             </p>
+            <div className="win-direct">
+              <span className="win-direct-label">Link directo de descarga</span>
+              <div className="win-direct-row">
+                <a className="win-direct-url" href={EXE_PATH} download={EXE_FILENAME}>
+                  {directExeUrl}
+                </a>
+                <button className="btn" type="button" onClick={() => void handleCopyDirectUrl()}>
+                  {copiedLink ? 'Copiado' : 'Copiar link'}
+                </button>
+              </div>
+            </div>
             <div className="win-actions">
-              <button
+              <a
                 className="btn btn-acc"
-                type="button"
-                disabled={downloadingExe}
-                onClick={() => void handleExeDownload()}
+                href={EXE_PATH}
+                download={EXE_FILENAME}
+                onClick={() =>
+                  setDoneMsg(
+                    'Iniciada la descarga directa de Biorreactor_REDS.exe (Windows 64 bits). Haz doble clic para abrir la app sin conexión.',
+                  )
+                }
               >
-                {downloadingExe ? 'Descargando .exe…' : 'Descargar Biorreactor_REDS.exe'}
-              </button>
+                Descargar Biorreactor_REDS.exe
+              </a>
             </div>
           </section>
 

@@ -28,7 +28,7 @@ button{font:inherit;color:inherit}
 .top h1{font-size:13px;margin:0;color:var(--anatomy-strong);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-family:var(--mono)}
 .top p{margin:0;font-size:10px;color:var(--anatomy-muted);text-transform:uppercase;letter-spacing:.12em}
 .top-actions{justify-self:end;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-.btn{background:transparent;border:1px solid var(--anatomy-strong);border-radius:0;padding:7px 11px;min-height:36px;cursor:pointer;font-size:10.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;background:transparent;border:1px solid var(--anatomy-strong);border-radius:0;padding:7px 11px;min-height:36px;cursor:pointer;font-size:10.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em}
 .btn-acc{border-color:var(--acc);color:var(--acc)}
 .btn-acc:hover{background:var(--acc);color:#141414}
 .btn[aria-pressed="true"]{border-color:var(--acc);color:var(--anatomy-strong)}
@@ -140,6 +140,10 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;color:var(--anato
 .win-actions{margin-top:auto;padding-top:6px;display:flex;flex-wrap:wrap;gap:8px}
 .win-steps{margin:0;padding-left:18px;font-size:13px;color:var(--anatomy-text);display:grid;gap:6px}
 .win-note{margin:0}
+.win-direct{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px dashed var(--anatomy-mid);background:var(--anatomy-page);font-size:11.5px}
+.win-direct-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--anatomy-muted)}
+.win-direct-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.win-direct-url{font-family:var(--mono);font-size:11px;color:var(--acc);word-break:break-all;text-decoration:underline}
 @media(min-width:980px){
   .app{display:grid;gap:10px;grid-template-columns:1.35fr .7fr 1.2fr;grid-template-areas:"top top top" "stage kpis par" "calc calc sys"}
   .layout,.side{display:contents}
