@@ -1,6 +1,7 @@
 import {
   BD,
   CAMPOS,
+  VALORES_ILUSTRATIVOS,
   estequiometria,
   kPared,
   propAgua,
@@ -8,7 +9,7 @@ import {
   type ImpulsorItem,
   type PropFluido,
 } from './datos';
-import type { CalcVerif, DespejarResponse, ValidationItem } from '../types';
+import type { CalcVerif, DespejarResponse, PresetCase, ValidationItem } from '../types';
 
 export type ParamMap = Record<string, number | string | null>;
 
@@ -43,6 +44,11 @@ export interface CalculoResult {
   warn?: string[];
   geo?: GeometriaResult;
   est?: EstequiometriaResult;
+  razPg?: number;
+  Flg?: number;
+  Flfl?: number;
+  QV?: number;
+  OURm?: number;
   mol?: number;
   Qo2?: number;
   Qest?: number;
@@ -53,6 +59,8 @@ export interface CalculoResult {
   Qg?: number;
   Qagit?: number;
   Qotros?: number;
+  Qevap?: number;
+  Qamb?: number;
   Q?: number;
   masa?: number;
   dTdt?: number;
@@ -63,6 +71,9 @@ export interface CalculoResult {
   vel?: number;
   Rei?: number;
   f?: number;
+  f0?: number;
+  Ito?: number;
+  cf?: number;
   dPfric?: number;
   Nui?: number;
   hi?: number;
@@ -252,16 +263,49 @@ function nuInterno(Re: number, Pr: number): number {
   return nuG(Re, Pr);
 }
 
+const PG_P0_RUSHTON: Array<[number, number]> = [
+  [0, 1],
+  [0.005, 0.97],
+  [0.01, 0.93],
+  [0.015, 0.9],
+  [0.02, 0.86],
+  [0.025, 0.78],
+  [0.03, 0.69],
+  [0.035, 0.64],
+  [0.045, 0.6],
+  [0.06, 0.56],
+  [0.075, 0.53],
+  [0.09, 0.51],
+  [0.105, 0.5],
+  [0.125, 0.5],
+];
+
+function razonPg(Flg: number): number {
+  const t = PG_P0_RUSHTON;
+  if (Flg <= 0) return 1;
+  for (let i = 1; i < t.length; i++) {
+    if (Flg <= t[i][0]) {
+      return t[i - 1][1] + ((t[i][1] - t[i - 1][1]) * (Flg - t[i - 1][0])) / (t[i][0] - t[i - 1][0]);
+    }
+  }
+  return t[t.length - 1][1];
+}
+
 export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoResult {
   const v = validar(par, Boolean(opt?.sinGeom));
   if (v.errores.length || !v.geo) return { ok: false, errores: v.errores, avisos: v.avisos };
 
   const g = v.geo;
   const warn: string[] = [];
-  const OUR = Number(par.OUR);
-  const Vw = Number(par.Vw);
-  const mol = (OUR * Vw) / 1000 / 3600;
   const est = estequiometria(par);
+
+  const Vw = Number(par.Vw);
+  const mu = Number(par.mu ?? 0.2);
+  const Xb = Number(par.Xb ?? 20);
+  const OUR = Number(par.OUR);
+  const molC = ((Vw / 1000) * (mu / 3600) * Xb * 1000) / est.Mx;
+  const mol = par.metodo === 'crecimiento' ? (molC * est.a) / est.y : (OUR * Vw) / 1000 / 3600;
+
   const Qo2 = mol * BD.fermentacion.kJporMolO2 * 1000;
   const Qest = mol * est.kJmolO2 * 1000;
   const Qmet = par.metodo === 'manual' ? Number(par.Qman) * 1000 : par.metodo === 'o2' ? Qo2 : Qest;
@@ -278,17 +322,49 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
 
   const Ni = Number(par.rpm) / 60;
   const impKey = String(par.impulsor || 'rushton') as keyof typeof BD.impulsores;
-  const Np = (BD.impulsores[impKey] as ImpulsorItem).Np;
+  const npParam = Number(par.Np ?? 0);
+  const Np = npParam > 0 ? npParam : (BD.impulsores[impKey] as ImpulsorItem).Np;
   const ReA = (caldo.rho * Ni * g.Dimp ** 2) / caldo.mu;
   const P0 = Np * caldo.rho * Ni ** 3 * g.Dimp ** 5;
   const Qg = (Number(par.aire) * Vw) / 1000 / 60;
   const M = BD.agitacion;
-  const Pg = M.C * Math.pow((P0 * P0 * Ni * g.Dimp ** 3) / Math.pow(Qg, M.e), M.m);
+  const Fr = (Ni * Ni * g.Dimp) / 9.80665;
+  const Flg = Qg / (Ni * g.Dimp ** 3);
+  const Flfl = 30 * Math.pow(g.Dimp / g.Di, 3.5) * Fr;
+  const razPg = razonPg(Flg);
+  const Cmm = Number(par.Cmm ?? 0);
+  const Pg = Cmm > 0 ? Cmm * Math.pow((P0 * P0 * Ni * g.Dimp ** 3) / Math.pow(Qg, M.e), M.m) : P0 * razPg;
+
   const Pvol = Number(par.Pvol);
   const Pagit = Pvol > 0 ? (Pvol * Vw) / 1000 : Pg;
   const Qagit = Number(par.phi) * Pagit;
   const Qotros = Number(par.Qotros);
-  const Q = Qmet + Qagit + Qotros;
+
+  let Qevap = 0;
+  let Qamb = 0;
+  if (Number(par.evap ?? 0)) {
+    const T = Tobj;
+    const ps = 133.322 * Math.pow(10, 8.07131 - 1730.63 / (T + 233.426));
+    const Ys = (0.622 * ps) / (101325 - ps);
+    const rg = (101325 * 0.02897) / (8.314 * (T + 273.15));
+    const Yin = Number(par.Yin ?? 0.005);
+    Qevap = Qg * rg * Math.max(Ys - Yin, 0) * (2.501e6 - 2370 * T);
+  }
+  if (Number(par.amb ?? 0)) {
+    const Uamb = Number(par.Uamb ?? 5);
+    const Tamb = Number(par.Tamb ?? 25);
+    Qamb = Uamb * (Math.PI * g.Di * g.Hl + (Math.PI * g.Di * g.Di) / 4) * (Tobj - Tamb);
+  }
+
+  const Q = Qmet + Qagit + Qotros - Qevap - Qamb;
+  if (!(Q > 0)) {
+    return {
+      ok: false,
+      errores: [{ campo: 'Qotros', msg: 'La carga térmica neta es ≤ 0: no hace falta enfriar con estos datos.' }],
+      avisos: v.avisos,
+    };
+  }
+
   const masa = (caldo.rho * Vw) / 1000;
   const dTdt = (Q / (masa * caldo.cp)) * 3600;
 
@@ -303,17 +379,22 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
   const mc = mdot / ncir;
   const vel = mc / (w.rho * Af);
   const Rei = (4 * mc) / (Math.PI * di * w.mu);
-  const f = fDarcy(Rei);
+  const curv = Number(par.curv ?? 1);
+  const f0 = fDarcy(Rei);
+  const Ito = curv > 0.5 && Rei >= 2300 && Rei * (di / g.Dc) ** 2 > 0.034 ? Math.pow(Rei * (di / g.Dc) ** 2, 0.05) : 1;
+  const f = f0 * Ito;
 
   const dT1 = Tobj - Tout;
   const dT2 = Tobj - Tin;
   const dtlm = dtMediaLog(dT1, dT2);
   const Nui = nuInterno(Rei, w.Pr);
-  const hi = (Nui * w.k) / di;
+  const cf = curv > 0.5 ? 1 + (3.5 * di) / g.Dc : 1;
+  const hi = ((Nui * w.k) / di) * cf;
   const Dean = Rei * Math.sqrt(di / g.Dc);
   const Rfo = Number(par.Rfo) * 1e-4;
   const Rfi = Number(par.Rfi) * 1e-4;
-  const Nub = 0.9 * Math.pow(ReA, 0.62) * Math.pow(caldo.Pr, 0.33);
+  const hoC = Number(par.hoC ?? 0.9);
+  const Nub = hoC * Math.pow(ReA, 0.62) * Math.pow(caldo.Pr, 0.33);
 
   const material = String(par.material || 'ss316');
   const kpar = Number(par.kpar);
@@ -417,7 +498,7 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
     msg: 'Temperatura de pared fuera del intervalo físico: revisa las temperaturas.',
   });
 
-  const Hserp = (Nreal - 1) * g.p + g.De;
+  const Hserp = (Math.ceil(Nteo / ncir - 1e-9) - 1) * g.p + g.De;
   const L = longitudHelice(Number(par.N), g.Dc, g.p);
   const A = areaSerpentin(g.De, L);
 
@@ -438,12 +519,40 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
       `El serpentín necesario (${(Hserp * 100).toFixed(1)} cm de alto más holguras) no cabe en el nivel de líquido (${(g.Hl * 100).toFixed(1)} cm): aumenta Dc, el paso o usa tubería más gruesa.`,
     );
 
+  const QV = Q / 1000 / (Vw / 1000);
+  const OURm = (mol / (Vw / 1000)) * 3600;
+  if (QV > 20)
+    warn.push(`Carga térmica de ${QV.toFixed(1)} kW/m³: muy superior a lo habitual (hasta ≈20 kW/m³). Revisa μ, X u OUR.`);
+  if (par.metodo !== 'manual' && OURm > 200)
+    warn.push(
+      `OUR = ${Math.round(OURm)} mmol/(L·h): difícil de abastecer en un tanque agitado con aire. Revisa la transferencia de O₂ (kLa).`,
+    );
+  if (Cmm <= 0 && par.impulsor !== 'rushton')
+    warn.push('Pg/P0 se tomó de la curva de la turbina Rushton (Doran, Fig. 8.32): con otro impulsor es aproximado.');
+  if (Cmm <= 0 && Flg > Flfl)
+    warn.push(
+      `Flg = ${Flg.toFixed(3)} supera el de inundación (${Flfl.toFixed(3)}, Ec. 8.3): el impulsor se inunda. Sube las rpm o baja la aireación.`,
+    );
+  if (ncir > 1) {
+    const sp = (2 * ncir - 1) * g.De;
+    const av = (g.Di - g.Dimp) / 2 - g.Wb;
+    if (sp > av)
+      warn.push(
+        `${ncir} circuitos concéntricos necesitan ≈${(sp * 100).toFixed(1)} cm radiales (un diámetro de holgura entre ellos) y hay ≈${(av * 100).toFixed(1)} cm entre impulsor y deflectores.`,
+      );
+  }
+
   return {
     ok: true,
     avisos: v.avisos,
     warn,
     geo: g,
     est,
+    razPg,
+    Flg,
+    Flfl,
+    QV,
+    OURm,
     mol,
     Qo2,
     Qest,
@@ -454,6 +563,8 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
     Qg,
     Qagit,
     Qotros,
+    Qevap,
+    Qamb,
     Q,
     masa,
     dTdt,
@@ -464,6 +575,9 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
     vel,
     Rei,
     f,
+    f0,
+    Ito,
+    cf,
     dPfric,
     Nui,
     hi,
@@ -513,6 +627,147 @@ export function calcular(par: ParamMap, opt?: { sinGeom?: boolean }): CalculoRes
     Qagua,
   };
 }
+
+export const PUB: Array<[string, string, string, number, (r: CalculoResult) => number]> = [
+  ['Q', 'Carga térmica Q', 'kW', 593.9, (r) => (r.Q ?? 0) / 1000],
+  ['A', 'Área requerida A', 'm²', 136, (r) => r.Areq ?? 0],
+  ['U', 'Coeficiente global U₀', 'W/(m²·K)', 458, (r) => r.U ?? 0],
+  ['L', 'Longitud de tubo L', 'm', 773, (r) => r.Lreq ?? 0],
+  ['mw', 'Flujo de agua', 'kg/s', 13.89, (r) => r.mdot ?? 0],
+];
+
+export function doranPar(): ParamMap {
+  const Np = 5.16;
+  const V = 100.53;
+  const P0 = Np * 1000 * Math.pow(50 / 60, 3) * Math.pow(1.9, 5);
+  return sincronizar(
+    {
+      ...VALORES_ILUSTRATIVOS,
+      Vw: V * 1000,
+      Di: 400,
+      Ht: 800,
+      De: 56,
+      e: 7,
+      Dc: 320,
+      p: 15.6,
+      N: 1,
+      L: 0,
+      rpm: 50,
+      Dimp: 190,
+      Np,
+      Pvol: P0 / V,
+      phi: 1,
+      OUR: 40.48,
+      metodo: 'o2',
+      rhob: 1000,
+      cpb: 4,
+      kb: 0.62,
+      mub: 0.05,
+      muwr: 1.15,
+      Tobj: 29,
+      Tin: 14,
+      Tout: 24.18,
+      Rfi: 4,
+      Rfo: 0,
+      material: 'otro',
+      kpar: 17,
+      hoC: 0.9,
+      ncir: 1,
+      curv: 1,
+    },
+    'N',
+  );
+}
+
+export const PRESETS: PresetCase[] = [
+  {
+    n: 'Piloto 5 m³ · E. coli en glucosa (método μ·X)',
+    p: {
+      sustrato: 'glucosa',
+      metodo: 'crecimiento',
+      Vw: 5000,
+      Di: 160,
+      Ht: 300,
+      De: 48.3,
+      e: 2.75,
+      Dc: 100,
+      p: 6,
+      N: 30,
+      rpm: 250,
+      Dimp: 55,
+      aire: 1,
+      mu: 0.2,
+      Xb: 18,
+      Yxs: 0.45,
+      bAl: 1.77,
+      bBe: 0.49,
+      bDe: 0.24,
+      Tobj: 37,
+      Tin: 10,
+      Tout: 20,
+      ncir: 3,
+    },
+  },
+  {
+    n: 'Industrial 20 m³ · levadura en sacarosa (5 circuitos)',
+    p: {
+      sustrato: 'sacarosa',
+      metodo: 'crecimiento',
+      Vw: 20000,
+      Di: 280,
+      Ht: 400,
+      De: 48.3,
+      e: 2.75,
+      Dc: 190,
+      p: 8,
+      N: 25,
+      rpm: 150,
+      Dimp: 100,
+      aire: 0.8,
+      mu: 0.2,
+      Xb: 20,
+      Yxs: 0.5,
+      bAl: 1.83,
+      bBe: 0.56,
+      bDe: 0.17,
+      Tobj: 30,
+      Tin: 12,
+      Tout: 22,
+      ncir: 5,
+    },
+  },
+  {
+    n: 'Sustrato propio (fórmula y ΔHc definidos por ti) con evaporación y ambiente',
+    p: {
+      sustrato: 'otro',
+      sC: 6,
+      sH: 12,
+      sO: 6,
+      sHc: 2805,
+      metodo: 'estequiometria',
+      OUR: 80,
+      evap: 1,
+      amb: 1,
+      Vw: 5000,
+      Di: 160,
+      Ht: 300,
+      De: 48.3,
+      e: 2.75,
+      Dc: 100,
+      p: 6,
+      N: 30,
+      rpm: 250,
+      Dimp: 55,
+      aire: 1,
+      Tobj: 37,
+      Tin: 10,
+      Tout: 20,
+      ncir: 1,
+    },
+  },
+];
+
+export const SENS_KEYS = ['rpm', 'OUR', 'mu', 'Xb', 'Tin', 'De', 'Dc', 'Uamb'];
 
 export interface MetaDefinition {
   id: string;

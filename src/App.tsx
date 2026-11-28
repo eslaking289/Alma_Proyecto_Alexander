@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalcPanel } from './components/CalcPanel';
 import { DespejePanel } from './components/DespejePanel';
 import { FlatSchematic } from './components/FlatSchematic';
-import { OfflineIndicator, PWAInstallButton, WindowsAppModal } from './components/WindowsAppModal';
 import { computeAppState, getAppMeta } from './engine/render';
 import { fmtInputVal, parseDecimalInput } from './helpers';
 import type {
@@ -35,7 +34,6 @@ export default function App() {
   const [paused, setPaused] = useState(false);
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
   const [openDespeje, setOpenDespeje] = useState<Record<string, boolean>>({});
-  const [winModalOpen, setWinModalOpen] = useState(false);
 
   const initialCalc = useRef<CalcularResponse | null>(null);
   if (initialCalc.current === null) {
@@ -169,15 +167,16 @@ export default function App() {
     const edited = 'L' in patch && !('N' in patch) ? 'L' : 'N';
     anchorRef.current = edited;
     const nextPar = { ...par, ...patch };
-    setPar(nextPar);
+    const data = computeAppState(nextPar, edited);
+    setPar(data.par ?? nextPar);
     setInputs((prev) => {
       const next = { ...prev };
       Object.entries(patch).forEach(([k, v]) => {
-        if (typeof v === 'number') next[k] = fmtInputVal(v, k);
+        if (typeof v === 'number' && k in meta.CAMPOS) next[k] = fmtInputVal(v, k);
       });
       return next;
     });
-    runCompute(nextPar, edited);
+    applyComputeResult(data, edited);
   };
 
   const handleReset = () => {
@@ -224,12 +223,6 @@ export default function App() {
           </div>
         ))}
       </div>
-      <OfflineIndicator />
-      <WindowsAppModal
-        open={winModalOpen}
-        onClose={() => setWinModalOpen(false)}
-        onErrorToast={(msg) => flashToast('bad', msg)}
-      />
       <div className="app">
         <header className="top">
           <div className="top-title">
@@ -237,7 +230,9 @@ export default function App() {
             <p>Diseño de serpentín para fermentación aeróbica</p>
           </div>
           <div className="top-actions">
-            <PWAInstallButton onOpenWindowsGuide={() => setWinModalOpen(true)} />
+            <button className="btn" id="btnPrint" type="button" onClick={() => window.print()}>
+              Imprimir
+            </button>
             <button className="btn" id="btnTheme" type="button" onClick={toggleTheme}>
               Claro / oscuro
             </button>
@@ -509,7 +504,11 @@ export default function App() {
               <CalcPanel
                 calcData={calcData}
                 meta={meta}
+                par={par}
                 onApplyTurns={(nReal) => handleSetParametros({ N: Math.min(400, Math.max(1, nReal)) })}
+                onLoadPreset={(presetParams) =>
+                  handleSetParametros({ ...meta.VALORES_ILUSTRATIVOS, ...presetParams, L: 0 } as Record<string, number | string>)
+                }
               />
             </div>
           </section>

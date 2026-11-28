@@ -32,6 +32,7 @@ export interface EstequiometriaResult {
   e: number;
   a: number;
   dH: number;
+  Mx: number;
   kJmolO2: number;
   ok: boolean;
 }
@@ -72,6 +73,7 @@ export const BD = {
     glicerol: { nombre: 'Glicerol', C: 3, H: 8, O: 3, dHc: -1655, color: '#7fc8b6' } as SustratoItem,
     etanol: { nombre: 'Etanol', C: 2, H: 6, O: 1, dHc: -1367, color: '#8fb8e8' } as SustratoItem,
     metanol: { nombre: 'Metanol', C: 1, H: 4, O: 1, dHc: -726, color: '#c79be0' } as SustratoItem,
+    otro: { nombre: 'Otro (fórmula propia)', C: 6, H: 12, O: 6, dHc: -2805, color: '#b8b8b8' } as SustratoItem,
   },
   biomasa: {
     fuente: 'Doran cap. 5: CH1.8O0.5N0.2, −21,2 kJ/g',
@@ -104,8 +106,23 @@ export const BD = {
     manual: { nombre: 'Calor metabólico dado (kW)' },
     estequiometria: { nombre: 'Entalpía de reacción (estequiometría)' },
     o2: { nombre: '460 kJ por mol de O₂ (Doran)' },
+    crecimiento: { nombre: 'Crecimiento μ·X (estequiometría)' },
   },
 };
+
+export function SUST(par: Record<string, number | string | null>): SustratoItem {
+  const key = String(par.sustrato || 'glucosa');
+  if (key === 'otro') {
+    return {
+      ...BD.sustratos.otro,
+      C: Number(par.sC),
+      H: Number(par.sH),
+      O: Number(par.sO),
+      dHc: -Number(par.sHc),
+    };
+  }
+  return (BD.sustratos[key as keyof typeof BD.sustratos] as SustratoItem) || BD.sustratos.glucosa;
+}
 
 export const VALORES_ILUSTRATIVOS: Record<string, number | string> = {
   Vw: 50,
@@ -123,11 +140,30 @@ export const VALORES_ILUSTRATIVOS: Record<string, number | string> = {
   Yxs: 0.5,
   phi: 1,
   Qotros: 0,
-  Rfo: 0,
-  Rfi: 0,
+  Rfo: 3.5,
+  Rfi: 1.76,
   Tobj: 30,
   Tin: 10,
   Tout: 15,
+  Np: 0,
+  Cmm: 0,
+  hoC: 0.9,
+  bAl: 1.8,
+  bBe: 0.5,
+  bDe: 0.2,
+  HcXg: 21.2,
+  sC: 6,
+  sH: 12,
+  sO: 6,
+  sHc: 2805,
+  mu: 0.2,
+  Xb: 20,
+  curv: 1,
+  evap: 0,
+  Yin: 0.005,
+  amb: 0,
+  Uamb: 5,
+  Tamb: 25,
   sustrato: 'glucosa',
   impulsor: 'rushton',
   material: 'ss316',
@@ -181,6 +217,31 @@ export const CAMPOS: Record<string, { etiqueta: string; unidad: string; min: num
   eta: { etiqueta: 'Eficiencia de la bomba (η)', unidad: '0–1', min: 0.1, max: 1, paso: 0.01 },
   SK: { etiqueta: 'Pérdidas locales ΣK (codos, válvulas, entrada/salida)', unidad: '–', min: 0, max: 100, paso: 0.1 },
   dz: { etiqueta: 'Elevación neta del circuito (Δz)', unidad: 'm', min: -20, max: 20, paso: 0.1 },
+  Np: { etiqueta: 'Número de potencia N_p (0 = usar el del impulsor)', unidad: '–', min: 0, max: 20, paso: 0.01 },
+  Cmm: {
+    etiqueta: 'Constante de Michel–Miller C (0 = curva Pg/P0 de Doran, Fig. 8.32)',
+    unidad: '–',
+    min: 0,
+    max: 2,
+    paso: 0.001,
+  },
+  hoC: { etiqueta: 'Constante C de h exterior (Nu = C·Re^0.62·Pr^0.33)', unidad: '–', min: 0.1, max: 3, paso: 0.001 },
+  bAl: { etiqueta: 'Biomasa CHαOβNδ: α', unidad: '–', min: 0.5, max: 3, paso: 0.01 },
+  bBe: { etiqueta: 'Biomasa: β', unidad: '–', min: 0, max: 2, paso: 0.01 },
+  bDe: { etiqueta: 'Biomasa: δ', unidad: '–', min: 0, max: 1, paso: 0.01 },
+  HcXg: { etiqueta: 'Calor de combustión de la biomasa', unidad: 'kJ/g', min: 5, max: 30, paso: 0.1 },
+  sC: { etiqueta: 'Sustrato propio: átomos de C', unidad: '–', min: 1, max: 60, paso: 1 },
+  sH: { etiqueta: 'Sustrato propio: átomos de H', unidad: '–', min: 0, max: 200, paso: 1 },
+  sO: { etiqueta: 'Sustrato propio: átomos de O', unidad: '–', min: 0, max: 60, paso: 1 },
+  sHc: { etiqueta: 'Sustrato propio: calor de combustión', unidad: 'kJ/mol', min: 50, max: 40000, paso: 1 },
+  mu: { etiqueta: 'Crecimiento específico μ (método μ·X)', unidad: 'h⁻¹', min: 0.001, max: 1.5, paso: 0.01 },
+  Xb: { etiqueta: 'Biomasa X (método μ·X)', unidad: 'g/L', min: 0.1, max: 200, paso: 0.1 },
+  curv: { etiqueta: 'Corrección por curvatura de la hélice (1 = sí, 0 = no)', unidad: '–', min: 0, max: 1, paso: 1 },
+  evap: { etiqueta: 'Incluir calor de evaporación (1 = sí, 0 = no)', unidad: '–', min: 0, max: 1, paso: 1 },
+  Yin: { etiqueta: 'Humedad del aire de entrada', unidad: 'kg/kg', min: 0, max: 0.05, paso: 0.001 },
+  amb: { etiqueta: 'Incluir intercambio con el ambiente (1 = sí, 0 = no)', unidad: '–', min: 0, max: 1, paso: 1 },
+  Uamb: { etiqueta: 'U con el ambiente', unidad: 'W/(m²·K)', min: 0, max: 50, paso: 0.1 },
+  Tamb: { etiqueta: 'Temperatura ambiente', unidad: '°C', min: -10, max: 50, paso: 0.5 },
   Tobj: { etiqueta: 'Temperatura de operación del cultivo', unidad: '°C', min: 10, max: 60, paso: 0.5 },
   Tin: { etiqueta: 'Temperatura de entrada del agua', unidad: '°C', min: 0, max: 40, paso: 0.5 },
   Tout: { etiqueta: 'Temperatura de salida del agua', unidad: '°C', min: 1, max: 55, paso: 0.5 },
@@ -188,13 +249,23 @@ export const CAMPOS: Record<string, { etiqueta: string; unidad: string; min: num
 
 export const GRUPOS = [
   { id: 'geo', titulo: 'Geometría', claves: ['Vw', 'Di', 'Ht', 'De', 'e', 'kpar', 'Dc', 'N', 'L', 'p'] },
-  { id: 'proc', titulo: 'Proceso', claves: ['rpm', 'Dimp', 'aire', 'OUR', 'Yxs', 'phi', 'Qotros', 'Pvol', 'Qman'] },
+  {
+    id: 'proc',
+    titulo: 'Proceso',
+    claves: ['rpm', 'Dimp', 'Np', 'Cmm', 'aire', 'OUR', 'mu', 'Xb', 'Yxs', 'phi', 'Qotros', 'Pvol', 'Qman'],
+  },
+  {
+    id: 'bio',
+    titulo: 'Estequiometría: biomasa y sustrato propio',
+    claves: ['bAl', 'bBe', 'bDe', 'HcXg', 'sC', 'sH', 'sO', 'sHc'],
+  },
   {
     id: 'caldo',
     titulo: 'Propiedades del caldo (opcional; en 0 se usa agua de la base de datos)',
     claves: ['rhob', 'cpb', 'kb', 'mub', 'muwr'],
   },
-  { id: 'term', titulo: 'Condiciones térmicas', claves: ['Tobj', 'Tin', 'Tout', 'Rfo', 'Rfi'] },
+  { id: 'term', titulo: 'Condiciones térmicas', claves: ['Tobj', 'Tin', 'Tout', 'Rfo', 'Rfi', 'hoC', 'curv'] },
+  { id: 'extra', titulo: 'Evaporación y ambiente (opcional)', claves: ['evap', 'Yin', 'amb', 'Uamb', 'Tamb'] },
   { id: 'hid', titulo: 'Hidráulica y bombeo', claves: ['eta', 'SK', 'dz', 'ncir', 'Qdisp'] },
 ];
 
@@ -281,6 +352,25 @@ export const ORDEN_COMPONENTES = [
 ];
 
 export const META_POR_DEFECTO: Record<string, string> = {
+  Np: 'Pagit',
+  Cmm: 'Pagit',
+  hoC: 'ho',
+  bAl: 'Qmet',
+  bBe: 'Qmet',
+  bDe: 'Qmet',
+  HcXg: 'Qmet',
+  sC: 'Qmet',
+  sH: 'Qmet',
+  sO: 'Qmet',
+  sHc: 'Qmet',
+  mu: 'Qmet',
+  Xb: 'Qmet',
+  curv: 'hi',
+  evap: 'Q',
+  Yin: 'Q',
+  amb: 'Q',
+  Uamb: 'Q',
+  Tamb: 'Q',
   Vw: 'Qmet',
   Di: 'ho',
   De: 'vel',
@@ -322,6 +412,7 @@ export const SUB_COLORS_FLAT: Record<string, string> = {
   metanol: '#b58cff',
   sacarosa: '#f2d36b',
   amoniaco: '#6be0a0',
+  otro: '#b8b8b8',
 };
 
 export const NOMBRES_FLAT: Record<string, string> = {
@@ -371,16 +462,20 @@ export function kPared(mat: string, Tc: number, kdada: number): number {
 }
 
 export function estequiometria(par: Record<string, number | string | null>): EstequiometriaResult {
-  const sustKey = String(par.sustrato || 'glucosa') as keyof typeof BD.sustratos;
-  const s = BD.sustratos[sustKey] as SustratoItem;
+  const s = SUST(par);
   const B = BD.biomasa;
+  const al = Number(par.bAl ?? 1.8);
+  const be = Number(par.bBe ?? 0.5);
+  const de = Number(par.bDe ?? 0.2);
+  const HcXg = Number(par.HcXg ?? 21.2);
   const Ms = 12.011 * s.C + 1.008 * s.H + 15.999 * s.O;
+  const Mx = 12.011 + 1.008 * al + 15.999 * be + 14.007 * de;
   const Yxs = Number(par.Yxs);
-  const y = (Yxs * Ms) / B.M;
-  const n = 0.2 * y;
+  const y = (Yxs * Ms) / Mx;
+  const n = de * y;
   const d = s.C - y;
-  const e = (s.H + 3 * n - 1.8 * y) / 2;
-  const a = (0.5 * y + 2 * d + e - s.O) / 2;
-  const dH = s.dHc + n * B.dHcNH3 - y * B.M * B.dHcg;
-  return { y, n, d, e, a, dH, kJmolO2: -dH / a, ok: d >= 0 && e >= 0 && a > 0 };
+  const e = (s.H + 3 * n - al * y) / 2;
+  const a = (be * y + 2 * d + e - s.O) / 2;
+  const dH = s.dHc + n * B.dHcNH3 + y * Mx * HcXg;
+  return { y, n, d, e, a, dH, Mx, kJmolO2: -dH / a, ok: d >= 0 && e >= 0 && a > 0 };
 }

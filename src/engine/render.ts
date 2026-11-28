@@ -9,9 +9,9 @@ import {
   NOMBRES_FLAT,
   ORDEN_COMPONENTES,
   SUB_COLORS_FLAT,
+  SUST,
   VALORES_ILUSTRATIVOS,
   type MaterialItem,
-  type SustratoItem,
 } from './datos';
 import { calcular, METAS, NO_DESPEJABLES, sincronizar, validar, type CalculoResult, type ParamMap } from './calculos';
 import type { AppMeta, CalcData, CalcRow, CalcularResponse, FlatScene, KpiItem } from '../types';
@@ -184,7 +184,7 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
   const g = c.geo;
   const e = c.est;
   const P = par;
-  const sus = BD.sustratos[String(P.sustrato || 'glucosa') as keyof typeof BD.sustratos] as SustratoItem;
+  const sus = SUST(P);
   const B = BD.biomasa;
   const s = jsSig4;
   const row = (k: string, f: string, sub: string, v: string): CalcRow => ({ k, f, sub, v });
@@ -195,7 +195,11 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
 
   const Ms = 12.011 * sus.C + 1.008 * sus.H + 15.999 * sus.O;
   const Ni = Number(P.rpm) / 60;
-  const Np = (BD.impulsores[String(P.impulsor || 'rushton') as keyof typeof BD.impulsores] as { Np: number }).Np;
+  const npParam = Number(P.Np ?? 0);
+  const Np =
+    npParam > 0
+      ? npParam
+      : (BD.impulsores[String(P.impulsor || 'rushton') as keyof typeof BD.impulsores] as { Np: number }).Np;
   const base = ((c.P0 ?? 0) * (c.P0 ?? 0) * Ni * g.Dimp ** 3) / Math.pow(c.Qg ?? 1, BD.agitacion.e);
   const kO2 = P.metodo === 'o2' ? BD.fermentacion.kJporMolO2 : e.kJmolO2;
   const dTw = Number(P.Tout) - Number(P.Tin);
@@ -213,6 +217,14 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
   const pr = (x: number) => `${fmtMx((x / (c.Rtot ?? 1)) * 100, 0, 0)} %`;
   const qmetSub = P.metodo === 'manual' ? `valor dado: ${p(P.Qman)} kW` : `${s(kO2)} × ${s(c.mol ?? 0)} × 1000`;
   const pagitSub = `${p(P.phi)} × ${s(c.Pagit ?? 0)}${Number(P.Pvol) > 0 ? ' (dada)' : ''}`;
+  const Cmm = Number(P.Cmm ?? 0);
+  const HcXg = Number(P.HcXg ?? 21.2);
+  const bAl = Number(P.bAl ?? 1.8);
+  const bBe = Number(P.bBe ?? 0.5);
+  const bDe = Number(P.bDe ?? 0.2);
+  const hoC = Number(P.hoC ?? 0.9);
+  const evapOn = Boolean(Number(P.evap ?? 0));
+  const ambOn = Boolean(Number(P.amb ?? 0));
 
   let fFormula = 'interpolación 64/2300 → f(4000)';
   let fSub = 'lineal entre ambos';
@@ -242,16 +254,23 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
       {
         title: '1. Calor metabólico',
         rows: [
-          row('Oxígeno consumido', 'ṅO₂ = OUR·Vw/3600', `${p(P.OUR)} × ${p(P.Vw)} ÷ 1000 ÷ 3600`, `${s(c.mol ?? 0)} mol/s`),
-          row('Biomasa formada', 'y = Yxs·Msust/Mbiom', `${p(P.Yxs)} × ${s(Ms)} ÷ ${B.M}`, `${s(e.y)} mol`),
+          row(
+            'Oxígeno consumido',
+            P.metodo === 'crecimiento' ? 'ṅO₂ = (Vw·μ·X/M_X)·a/y' : 'ṅO₂ = OUR·Vw/3600',
+            P.metodo === 'crecimiento'
+              ? `${Number(P.Vw) / 1000} × ${p(P.mu)}/3600 × ${p(P.Xb)} × 1000 ÷ ${s(e.Mx)} × ${s(e.a)}/${s(e.y)}`
+              : `${p(P.OUR)} × ${p(P.Vw)} ÷ 1000 ÷ 3600`,
+            `${s(c.mol ?? 0)} mol/s`,
+          ),
+          row('Biomasa formada', 'y = Yxs·Msust/Mbiom', `${p(P.Yxs)} × ${s(Ms)} ÷ ${s(e.Mx)}`, `${s(e.y)} mol`),
           row('CO₂ liberado', 'd = C − y', `${sus.C} − ${s(e.y)}`, `${s(e.d)} mol`),
-          row('NH₃ consumido', 'n = 0,2·y', `0,2 × ${s(e.y)}`, `${s(e.n)} mol`),
-          row('H₂O formada', 'e = (H + 3n − 1,8y)/2', `(${sus.H} + 3×${s(e.n)} − 1,8×${s(e.y)}) ÷ 2`, `${s(e.e)} mol`),
-          row('O₂ consumido', 'a = (0,5y + 2d + e − O)/2', `(0,5×${s(e.y)} + 2×${s(e.d)} + ${s(e.e)} − ${sus.O}) ÷ 2`, `${s(e.a)} mol`),
+          row('NH₃ consumido', 'n = δ·y', `${p(bDe)} × ${s(e.y)}`, `${s(e.n)} mol`),
+          row('H₂O formada', 'e = (H + 3n − αy)/2', `(${sus.H} + 3×${s(e.n)} − ${p(bAl)}×${s(e.y)}) ÷ 2`, `${s(e.e)} mol`),
+          row('O₂ consumido', 'a = (βy + 2d + e − O)/2', `(${p(bBe)}×${s(e.y)} + 2×${s(e.d)} + ${s(e.e)} − ${sus.O}) ÷ 2`, `${s(e.a)} mol`),
           row(
             'Entalpía de reacción',
             'ΔH = ΔHc(sust) + n·ΔHc(NH₃) − y·M·ΔHc(biom)',
-            `(${sus.dHc}) + ${s(e.n)}×(${B.dHcNH3}) − ${s(e.y)}×${B.M}×(${B.dHcg})`,
+            `(${sus.dHc}) + ${s(e.n)}×(${B.dHcNH3}) − ${s(e.y)}×${s(e.Mx)}×(${-HcXg})`,
             `${s(e.dH)} kJ/mol`,
           ),
           row('Calor por mol de O₂', 'YQ/O₂ = −ΔH / a', `−(${s(e.dH)}) ÷ ${s(e.a)}`, `${s(e.kJmolO2)} kJ/mol (Doran: ${BD.fermentacion.kJporMolO2})`),
@@ -264,10 +283,39 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
           row('Re de agitación', 'Re = ρ·N·Dimp²/μ', `${s(cd.rho)} × ${s(Ni)} × (${s(g.Dimp)})² ÷ ${s(cd.mu)}`, s(c.ReA ?? 0)),
           row('Potencia sin aire', 'P0 = Np·ρ·N³·Dimp⁵', `${Np} × ${s(cd.rho)} × (${s(Ni)})³ × (${s(g.Dimp)})⁵`, `${s(c.P0 ?? 0)} W`),
           row('Caudal de aire', 'Qg = vvm·Vw/1000/60', `${p(P.aire)} × ${p(P.Vw)} ÷ 1000 ÷ 60`, `${s(c.Qg ?? 0)} m³/s`),
-          row('Base de Michel-Miller', 'P0²·N·Dimp³ / Qg^0,56', `(${s(c.P0 ?? 0)})² × ${s(Ni)} × (${s(g.Dimp)})³ ÷ (${s(c.Qg ?? 0)})^0,56`, s(base)),
-          row('Potencia con aire', 'Pg = 0,706·(base)^0,45', `0,706 × (${s(base)})^0,45`, `${s(c.Pg ?? 0)} W`),
+          ...(Cmm > 0
+            ? [
+                row('Base de Michel-Miller', 'P0²·N·Dimp³ / Qg^0,56', `(${s(c.P0 ?? 0)})² × ${s(Ni)} × (${s(g.Dimp)})³ ÷ (${s(c.Qg ?? 0)})^0,56`, s(base)),
+                row('Potencia con aire', 'Pg = C·(base)^0,45', `${p(Cmm)} × (${s(base)})^0,45`, `${s(c.Pg ?? 0)} W`),
+              ]
+            : [
+                row(
+                  'Flg y Pg/P0 (Doran, Fig. 8.32)',
+                  'Flg = Qg/(N·Dimp³); Pg = (Pg/P0)·P0',
+                  `Flg = ${s(c.Flg ?? 0)}; Pg/P0 = ${s(c.razPg ?? 1)}`,
+                  `${s(c.Pg ?? 0)} W`,
+                ),
+              ]),
           row('Calor de agitación', 'Qagit = φ·P', pagitSub, `${s(c.Qagit ?? 0)} W`),
-          row('Carga total de diseño', 'Q = Qmet + Qagit + Qotros', `${s(c.Qmet ?? 0)} + ${s(c.Qagit ?? 0)} + ${s(c.Qotros ?? 0)}`, `${s(c.Q ?? 0)} W`),
+          ...(evapOn
+            ? [row('Calor de evaporación', 'Qevap = Qg·ρgas·(Ysat − Yin)·λ', `Qg = ${s(c.Qg ?? 0)} m³/s, Yin = ${p(P.Yin)}`, `${s(c.Qevap ?? 0)} W`)]
+            : []),
+          ...(ambOn
+            ? [
+                row(
+                  'Intercambio con el ambiente',
+                  'Qamb = Uamb·Aparedes·(Tc − Tamb)',
+                  `${p(P.Uamb)} × A × (${p(P.Tobj)} − ${p(P.Tamb)})`,
+                  `${s(c.Qamb ?? 0)} W (positivo = pérdida)`,
+                ),
+              ]
+            : []),
+          row(
+            'Carga total de diseño',
+            'Q = Qmet + Qagit + Qotros − Qevap − Qamb',
+            `${s(c.Qmet ?? 0)} + ${s(c.Qagit ?? 0)} + ${s(c.Qotros ?? 0)} − ${s(c.Qevap ?? 0)} − ${s(c.Qamb ?? 0)}`,
+            `${s(c.Q ?? 0)} W`,
+          ),
           row('Calentamiento si falla el enfriamiento', 'dT/dt = Q/(M·cp)·3600', `${s(c.Q ?? 0)} ÷ (${s(c.masa ?? 0)} × ${s(cd.cp)}) × 3600`, `${s(c.dTdt ?? 0)} K/h`),
         ],
       },
@@ -280,7 +328,13 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
           row('Velocidad', 'v = 4ṁ/(ρ·π·di²)', `4 × ${s(c.mdot ?? 0)} ÷ (${s(w.rho)} × π × (${s(c.di ?? 0)})²)`, `${s(c.vel ?? 0)} m/s (rango 0,5–2,5)`),
           row('Re del agua', 'Re = 4ṁ/(π·di·μ)', `4 × ${s(c.mdot ?? 0)} ÷ (π × ${s(c.di ?? 0)} × ${s(w.mu)})`, s(Rei)),
           row('Pr del agua', 'Pr = μ·cp/k', `${s(w.mu)} × ${s(w.cp)} ÷ ${s(w.k)}`, s(w.Pr)),
-          row('Factor de fricción', fFormula, fSub, s(c.f ?? 0)),
+          row('Factor de fricción', fFormula, fSub, s(c.f0 ?? c.f ?? 0)),
+          row(
+            'Factor de fricción en hélice',
+            'f = f₀·[Re(di/Dc)²]^0,05 (Ito)',
+            (c.Ito ?? 1) > 1 ? `${s(c.f0 ?? 0)} × ${s(c.Ito ?? 1)}` : 'sin corrección (curvatura desactivada o Re bajo)',
+            s(c.f ?? 0),
+          ),
           row('Caída de presión por fricción', 'ΔP = f·(L/di)·ρ·v²/2', `${s(c.f ?? 0)} × (${s(c.Linst ?? 0)} ÷ ${s(c.di ?? 0)}) × ${s(w.rho)} × (${s(c.vel ?? 0)})² ÷ 2`, `${s((c.dPfric ?? 0) / 1000)} kPa`),
           row('Pérdidas locales', 'ΔPloc = ΣK·ρv²/2', `${p(P.SK)} × ${s(w.rho)} × (${s(c.vel ?? 0)})² ÷ 2`, `${s((c.dPloc ?? 0) / 1000)} kPa`),
           row('Elevación', 'ΔPz = ρ·g·Δz', `${s(w.rho)} × 9,80665 × ${p(P.dz)}`, `${s((c.dPel ?? 0) / 1000)} kPa`),
@@ -292,7 +346,7 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
         title: '4. Coeficientes de transferencia',
         rows: [
           row('Nu interior', 'Gnielinski (tubo recto)', nuSub, s(c.Nui ?? 0)),
-          row('h interior', 'hi = Nu·k/di', `${s(c.Nui ?? 0)} × ${s(w.k)} ÷ ${s(c.di ?? 0)}`, `${s(c.hi ?? 0)} W/(m²·K)`),
+          row('h interior', 'hi = Nu·k/di·(1 + 3,5·di/Dc)', `${s(c.Nui ?? 0)} × ${s(w.k)} ÷ ${s(c.di ?? 0)} × ${s(c.cf ?? 1)}`, `${s(c.hi ?? 0)} W/(m²·K)`),
           row('Número de Dean (indicador)', 'De = Re·√(di/Dc)', `${s(Rei)} × √(${s(c.di ?? 0)} ÷ ${s(g.Dc)})`, s(c.Dean ?? 0)),
           row(
             'Temperatura de pared (iterada)',
@@ -300,7 +354,7 @@ export function buildCalcData(par: ParamMap, c: CalculoResult): CalcData {
             `${p(P.Tobj)} − ${s(c.U ?? 0)} × ${s(c.dtlm ?? 0)} × (${s((c.Rext ?? 0) + (c.Rfo ?? 0))})`,
             `${s(c.Twe ?? 0)} °C exterior · ${s(c.Twi ?? 0)} °C interior`,
           ),
-          row('Nu exterior (caldo)', '0,9·Re^0,62·Pr^0,33·(μ/μw)^0,14', `0,9 × (${s(c.ReA ?? 0)})^0,62 × (${s(cd.Pr)})^0,33 × ${s(c.visc ?? 1)}`, s(c.Nuo ?? 0)),
+          row('Nu exterior (caldo)', 'C·Re^0,62·Pr^0,33·(μ/μw)^0,14', `${p(hoC)} × (${s(c.ReA ?? 0)})^0,62 × (${s(cd.Pr)})^0,33 × ${s(c.visc ?? 1)}`, s(c.Nuo ?? 0)),
           row('h exterior', 'ho = Nu·k/DT', `${s(c.Nuo ?? 0)} × ${s(cd.k)} ÷ ${s(g.Di)}`, `${s(c.ho ?? 0)} W/(m²·K)`),
           row('R interior', 'De/(di·hi)', `${s(g.De)} ÷ (${s(c.di ?? 0)} × ${s(c.hi ?? 0)})`, `${s(c.Rint ?? 0)} m²·K/W (${pr(c.Rint ?? 0)})`),
           row(

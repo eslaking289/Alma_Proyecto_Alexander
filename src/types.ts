@@ -90,6 +90,11 @@ export interface CalcVerif {
   msg: string;
 }
 
+export interface PresetCase {
+  n: string;
+  p: Record<string, number | string>;
+}
+
 export interface CalcData {
   ok: boolean;
   errores?: string[];

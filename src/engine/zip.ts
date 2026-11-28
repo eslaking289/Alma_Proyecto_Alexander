@@ -209,7 +209,7 @@ Consejo adicional (PWA en Edge o Chrome):
 }
 
 export async function downloadWindowsPackage(): Promise<void> {
-  const resp = await fetch('/assets/aistudio/Biorreactor_v6_1_REDS_copy_90d95ffd.html');
+  const resp = await fetch('/assets/aistudio/Biorreactor_v8_1_REDS_1a728045.html');
   if (!resp.ok) {
     throw new Error('No se pudo cargar el HTML base del biorreactor.');
   }

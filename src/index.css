@@ -79,9 +79,18 @@ button{font:inherit;color:inherit}
 .kpi[data-i="6"]::after{content:"";display:block;height:10px;margin-top:6px;border:1px solid var(--anatomy-strong);background:linear-gradient(90deg,var(--acc) var(--v,0%),transparent 0)}
 .panel,#sys{border:1px solid var(--anatomy-strong);border-radius:0;box-shadow:none;margin:0;padding:14px;background:transparent}
 .panel{overflow:auto}
-.panel[data-tab="par"]::before{content:"Parámetros"}
-.panel[data-tab="calc"]::before{content:"Cálculos"}
-.panel::before{display:block;color:var(--anatomy-muted);margin-bottom:8px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;font-size:10.5px}
+.panel[data-tab="par"]::before{content:"Parámetros";display:block;color:var(--anatomy-muted);margin-bottom:8px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;font-size:10.5px}
+.calc-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--anatomy-faint);padding-bottom:10px;margin-bottom:12px;position:sticky;top:-14px;background:var(--anatomy-page);z-index:2}
+.calc-tab{background:transparent;border:1px solid var(--anatomy-faint);border-radius:0;padding:6px 10px;cursor:pointer;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;font-size:10.5px;color:var(--anatomy-muted)}
+.calc-tab[aria-selected="true"]{border-color:var(--acc);color:var(--anatomy-strong);background:var(--anatomy-faint)}
+.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 12px}
+.vrow-field{display:flex;flex-direction:column;gap:4px;flex:1;min-width:190px;font-size:11.5px;color:var(--anatomy-muted)}
+.vrow-bound{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--anatomy-muted)}
+.vrow-bound input{background:var(--anatomy-card);color:var(--anatomy-strong);border:1px solid var(--anatomy-strong);padding:7px 8px;min-height:36px;font:inherit;font-variant-numeric:tabular-nums;width:82px}
+.sens-svg{display:block;width:100%;height:auto;color:var(--anatomy-text)}
+.vt{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}
+.vt th,.vt td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--anatomy-faint);font-variant-numeric:tabular-nums}
+.vt th{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--anatomy-muted)}
 .panel .field label{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px;color:var(--anatomy-strong);margin-bottom:4px}
 #sys{display:block;border-color:var(--acc)}
 #sys h2{color:var(--acc);font:700 32px/1 Arial,sans-serif;margin:0 0 12px}
@@ -126,24 +135,6 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;color:var(--anato
 #toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(380px,calc(100vw - 28px))}
 .toast{background:var(--bg,#1b1f24);color:var(--fg,#e8e8e8);border:1px solid var(--anatomy-red);border-left-width:5px;border-radius:0;padding:10px 12px;font-size:13px;box-shadow:0 4px 18px rgba(0,0,0,.35);cursor:pointer}
 .toast[data-k="warn"]{border-color:var(--acc)}
-.offline-pill{position:fixed;left:14px;bottom:14px;z-index:50;display:flex;align-items:center;gap:8px;background:var(--anatomy-card);color:var(--anatomy-strong);border:1px solid var(--acc);padding:7px 11px;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
-.offline-dot{width:8px;height:8px;background:var(--acc);display:inline-block}
-.win-backdrop{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px}
-.win-modal{width:min(720px,100%);max-height:90vh;overflow:auto;background:var(--anatomy-page);color:var(--anatomy-text);border:1.5px solid var(--anatomy-strong);padding:18px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
-.win-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid var(--anatomy-faint);padding-bottom:12px;margin-bottom:14px}
-.win-kicker{display:block;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc);margin-bottom:4px}
-.win-modal h2{margin:0;font-size:18px;font-weight:700;color:var(--anatomy-strong)}
-.win-grid{display:grid;gap:12px}
-@media(min-width:640px){.win-grid{grid-template-columns:1fr 1fr}}
-.win-card{border:1px solid var(--anatomy-strong);background:var(--anatomy-card);padding:14px;display:flex;flex-direction:column;gap:10px;justify-content:flex-start}
-.win-card h3{margin:0;font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--anatomy-strong)}
-.win-actions{margin-top:auto;padding-top:6px;display:flex;flex-wrap:wrap;gap:8px}
-.win-steps{margin:0;padding-left:18px;font-size:13px;color:var(--anatomy-text);display:grid;gap:6px}
-.win-note{margin:0}
-.win-direct{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px dashed var(--anatomy-mid);background:var(--anatomy-page);font-size:11.5px}
-.win-direct-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--anatomy-muted)}
-.win-direct-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.win-direct-url{font-family:var(--mono);font-size:11px;color:var(--acc);word-break:break-all;text-decoration:underline}
 @media(min-width:980px){
   .app{display:grid;gap:10px;grid-template-columns:1.35fr .7fr 1.2fr;grid-template-areas:"top top top" "stage kpis par" "calc calc sys"}
   .layout,.side{display:contents}
@@ -152,3 +143,8 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;color:var(--anato
 }
 @media(max-width:700px){.top{display:flex;flex-wrap:wrap;justify-content:space-between}.top::before{display:none}.top-title{width:100%;padding:6px 16px}.top-actions{width:100%;justify-content:flex-end}.app>*{margin-bottom:10px}.inp{flex-wrap:wrap}.inp input{min-width:100px}.u{min-width:0}.dsp{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.flat .fl{animation:none}}
+@media print{
+  .top-actions,.bar,#toasts,.offline-pill,.dsp,.dpanel,#btnCalc,#btnReset,#btnApply,#btnPre{display:none!important}
+  .app{display:block!important}
+  .panel{overflow:visible!important;max-height:none!important;contain:none!important;margin-bottom:14px}
+}
