@@ -24,9 +24,9 @@ export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: (
         className="btn"
         type="button"
         onClick={onOpenWindowsGuide}
-        title="Descargar HTML independiente y lanzador para Windows"
+        title="Descargar ejecutable .exe nativo o paquete portátil para Windows"
       >
-        Paquete Windows
+        App .EXE
       </button>
     );
   }
@@ -46,9 +46,9 @@ export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: (
           className="btn"
           type="button"
           onClick={onOpenWindowsGuide}
-          title="Descargar HTML independiente y lanzador para Windows"
+          title="Descargar ejecutable .exe nativo para Windows"
         >
-          App Windows
+          App .EXE
         </button>
       </>
     );
@@ -86,9 +86,9 @@ export function PWAInstallButton({ onOpenWindowsGuide }: { onOpenWindowsGuide: (
       className="btn btn-acc"
       type="button"
       onClick={onOpenWindowsGuide}
-      title="Instalar en Windows o descargar el HTML como app independiente"
+      title="Descargar ejecutable .exe nativo para Windows o instalar la app"
     >
-      App Windows
+      App .EXE Windows
     </button>
   );
 }
@@ -101,6 +101,7 @@ interface WindowsAppModalProps {
 
 export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModalProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
+  const [downloadingExe, setDownloadingExe] = useState(false);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [downloadingHtml, setDownloadingHtml] = useState(false);
   const [doneMsg, setDoneMsg] = useState('');
@@ -118,6 +119,31 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const handleExeDownload = async () => {
+    setDownloadingExe(true);
+    setDoneMsg('');
+    try {
+      const resp = await fetch('/Biorreactor_REDS.exe');
+      if (!resp.ok) throw new Error('No se pudo descargar el ejecutable nativo.');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Biorreactor_REDS.exe';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setDoneMsg(
+        'Descargado Biorreactor_REDS.exe (Windows 64 bits). Haz doble clic para abrir la app en su ventana nativa sin conexión a internet.',
+      );
+    } catch (err) {
+      onErrorToast(err instanceof Error ? err.message : 'No se pudo descargar el ejecutable .exe.');
+    } finally {
+      setDownloadingExe(false);
+    }
+  };
 
   const handleZipDownload = async () => {
     setDownloadingZip(true);
@@ -171,8 +197,8 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
       <div className="win-modal">
         <div className="win-head">
           <div>
-            <span className="win-kicker">Escritorio Windows · 100% HTML local</span>
-            <h2 id="win-modal-title">Usar como app de Windows</h2>
+            <span className="win-kicker">Escritorio Windows 64 bits · Nativo sin conexión</span>
+            <h2 id="win-modal-title">Ejecutable .exe y App de Windows</h2>
           </div>
           <button className="btn" type="button" onClick={onClose} aria-label="Cerrar ventana de App Windows">
             Cerrar
@@ -181,18 +207,50 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
 
         <div className="win-grid">
           <section className="win-card">
-            <h3>Opción 1 · Paquete portátil para Windows (.zip)</h3>
+            <h3>Opción 1 · Ejecutable nativo (.exe)</h3>
             <p className="hint">
-              Descarga el HTML único original junto con un lanzador nativo de Windows (<code>Abrir_App_Windows.bat</code>) que lo abre en ventana propia sin barra de direcciones ni pestañas, más un creador de acceso directo para el Escritorio.
+              Archivo único <code>Biorreactor_REDS.exe</code> (~391 KB) para Windows 10/11 (x64). Lleva todo el HTML incrustado y abre su propia ventana nativa con WebView2 sin instalar nada ni depender de internet.
             </p>
             <div className="win-actions">
               <button
                 className="btn btn-acc"
                 type="button"
+                disabled={downloadingExe}
+                onClick={() => void handleExeDownload()}
+              >
+                {downloadingExe ? 'Descargando .exe…' : 'Descargar Biorreactor_REDS.exe'}
+              </button>
+            </div>
+          </section>
+
+          <section className="win-card">
+            <h3>Opción 2 · Paquete portátil (.zip) o instalar web</h3>
+            {isInstalled ? (
+              <p className="status" data-s="coherente">
+                Esta aplicación ya está ejecutándose instalada en modo ventana independiente.
+              </p>
+            ) : isInstallable ? (
+              <button className="btn btn-acc" type="button" onClick={() => void install()}>
+                Instalar ahora en Windows
+              </button>
+            ) : (
+              <ol className="win-steps">
+                <li>
+                  En <b>Microsoft Edge</b>: menú <code>⋯</code> → <b>Aplicaciones</b> → <b>Instalar este sitio</b>.
+                </li>
+                <li>
+                  En <b>Google Chrome</b>: menú <code>⋮</code> → <b>Enviar, guardar y compartir</b> → <b>Instalar página como app</b>.
+                </li>
+              </ol>
+            )}
+            <div className="win-actions">
+              <button
+                className="btn"
+                type="button"
                 disabled={downloadingZip}
                 onClick={() => void handleZipDownload()}
               >
-                {downloadingZip ? 'Generando ZIP…' : 'Descargar paquete Windows (.zip)'}
+                {downloadingZip ? 'Generando ZIP…' : 'Paquete .zip'}
               </button>
               <button
                 className="btn"
@@ -203,38 +261,6 @@ export function WindowsAppModal({ open, onClose, onErrorToast }: WindowsAppModal
                 {downloadingHtml ? 'Descargando…' : 'Solo HTML único'}
               </button>
             </div>
-          </section>
-
-          <section className="win-card">
-            <h3>Opción 2 · Instalar en Windows (Edge / Chrome)</h3>
-            {isInstalled ? (
-              <p className="status" data-s="coherente">
-                Esta aplicación ya está ejecutándose instalada en modo ventana independiente.
-              </p>
-            ) : isInstallable ? (
-              <>
-                <p className="hint">
-                  Tu navegador permite instalar esta app en el Menú Inicio y la barra de tareas de Windows para usarla sin conexión.
-                </p>
-                <button className="btn btn-acc" type="button" onClick={() => void install()}>
-                  Instalar ahora en Windows
-                </button>
-              </>
-            ) : (
-              <>
-                <ol className="win-steps">
-                  <li>
-                    En <b>Microsoft Edge</b>: menú <code>⋯</code> → <b>Aplicaciones</b> → <b>Instalar este sitio como una aplicación</b>.
-                  </li>
-                  <li>
-                    En <b>Google Chrome</b>: menú <code>⋮</code> → <b>Enviar, guardar y compartir</b> → <b>Instalar página como app</b>.
-                  </li>
-                </ol>
-                <p className="hint win-note">
-                  Se fijará en el Menú Inicio y la barra de tareas de Windows y funcionará incluso sin internet.
-                </p>
-              </>
-            )}
           </section>
         </div>
 
