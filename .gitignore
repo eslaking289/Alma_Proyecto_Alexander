@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+dev-dist/
+windows-app/native/resource.res
+windows-app/native/build/
 .DS_Store
 *.log
 .env*
