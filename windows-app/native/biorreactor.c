@@ -53,6 +53,7 @@
 #define _Field_size_(x)
 #endif
 
+#include "EventToken.h"
 #include "WebView2.h"
 
 #define IDI_APPICON    101
