@@ -53,6 +53,10 @@ La aplicación funciona del lado del cliente; no añadas secretos reales al repo
 
 Crea una rama descriptiva, instala dependencias y ejecuta lint, build y pruebas antes de proponer cambios.
 
+## Firma digital y SmartScreen
+
+El ejecutable actual no está firmado. El flujo manual `.github/workflows/sign-windows.yml` firma el binario en la rama `audit/cleanup-improvements` cuando se configuran en GitHub Actions los secretos `WINDOWS_SIGNING_CERTIFICATE_BASE64` (certificado PFX codificado en Base64) y `WINDOWS_SIGNING_CERTIFICATE_PASSWORD`. Usa un certificado de firma emitido por una autoridad de confianza; los certificados autofirmados no resuelven el aviso. Aun firmado, SmartScreen puede advertir hasta que el editor y los archivos acumulen reputación.
+
 ## Licencia y contacto
 
 - Licencia: [COMPLETAR].
